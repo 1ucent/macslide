@@ -75,8 +75,21 @@ if ($Uninstall) {
     Remove-ItemProperty -Path $RunKey -Name $AppName -ErrorAction SilentlyContinue
     Remove-Shortcut $StartMenu
     Remove-Shortcut $DesktopLnk
-    if (Test-Path -LiteralPath $InstallDir) { Remove-Item -LiteralPath $InstallDir -Recurse -Force }
-    if (Test-Path -LiteralPath $ConfigDir)  { Remove-Item -LiteralPath $ConfigDir -Recurse -Force }
+    if (Test-Path -LiteralPath $ConfigDir) { Remove-Item -LiteralPath $ConfigDir -Recurse -Force }
+    if (Test-Path -LiteralPath $InstallDir) {
+        # The install folder contains this script and Uninstall.cmd, which is
+        # still being read by cmd.exe right now. Delete the folder ~1 s later
+        # from a detached helper so cmd finishes cleanly (no "path not found").
+        $cleanup = Join-Path $env:TEMP ("MacSlide-cleanup-" + [Guid]::NewGuid().ToString('N') + ".cmd")
+        $lines = @(
+            '@echo off',
+            'ping -n 2 127.0.0.1 >nul',
+            "rmdir /s /q `"$InstallDir`"",
+            'del /f /q "%~f0" >nul 2>&1'
+        )
+        Set-Content -LiteralPath $cleanup -Value $lines -Encoding ASCII
+        Start-Process -FilePath $cleanup -WindowStyle Hidden
+    }
     Write-Host "  $AppName was removed (files, shortcuts, startup entry and settings)." -ForegroundColor Green
     return
 }
